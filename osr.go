@@ -7,6 +7,7 @@ package gdal
 */
 import "C"
 import (
+	"fmt"
 	"reflect"
 	"unsafe"
 )
@@ -421,6 +422,44 @@ func (sr SpatialReference) SetFromUserInput(name string) error {
 	cName := C.CString(name)
 	defer C.free(unsafe.Pointer(cName))
 	return OGRErr(C.OSRSetFromUserInput(sr.cval, cName)).Err()
+}
+
+// Option for SetFromUserInputEx
+type SetFromUserInputOption string
+
+const (
+	// Disallow loading from file
+	SetFromUserInputNoFileAccess SetFromUserInputOption = "ALLOW_FILE_ACCESS=NO"
+	// Disallow loading from URL
+	SetFromUserInputNoNetworkAccess SetFromUserInputOption = "ALLOW_NETWORK_ACCESS=NO"
+)
+
+// Set spatial reference from various text formats with options.
+//
+// SetFromUserInput loads the definition from a file or URL when name specifies one.
+// The options SetFromUserInputNoFileAccess and SetFromUserInputNoNetworkAccess
+// turn this off, in case that name comes from an untrusted source.
+func (sr SpatialReference) SetFromUserInputEx(name string, options ...SetFromUserInputOption) error {
+	// GDAL ignores an option it does not know and then allows file and network
+	// access, so an unknown option must not reach it.
+	for _, option := range options {
+		if option != SetFromUserInputNoFileAccess && option != SetFromUserInputNoNetworkAccess {
+			return fmt.Errorf("unknown option for SetFromUserInputEx: %q", string(option))
+		}
+	}
+
+	cName := C.CString(name)
+	defer C.free(unsafe.Pointer(cName))
+
+	length := len(options)
+	opts := make([]*C.char, length+1)
+	for i := 0; i < length; i++ {
+		opts[i] = C.CString(string(options[i]))
+		defer C.free(unsafe.Pointer(opts[i]))
+	}
+	opts[length] = (*C.char)(unsafe.Pointer(nil))
+
+	return OGRErr(C.OSRSetFromUserInputEx(sr.cval, cName, (**C.char)(unsafe.Pointer(&opts[0])))).Err()
 }
 
 // Copy geographic CS from another spatial reference
